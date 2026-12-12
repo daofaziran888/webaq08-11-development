@@ -1,4 +1,5 @@
 import * as article from './article'
+import type { EntryRow } from '@/data/types'
 import * as column from './column'
 import * as approval from './approval'
 import * as proofing from './proofing'
@@ -38,10 +39,20 @@ const DOMAINS = {
   audit,
 }
 
-export function domainFor(key: string) {
+export type DomainActionHooks = {
+  actionTarget: (action: string) => string | undefined
+  validate: (values: Record<string, string>) => string[]
+  prepareAction?: (
+    row: EntryRow,
+    action: string,
+    actor?: string,
+  ) => { error?: string; patch?: Partial<EntryRow> }
+}
+
+export function domainFor(key: string): DomainActionHooks {
   const domain = DOMAINS[key as keyof typeof DOMAINS]
   if (!domain) throw new Error(`没有登记名为 ${key} 的本地领域模块`)
-  return domain
+  return domain as DomainActionHooks
 }
 
 export * from './cross-module'

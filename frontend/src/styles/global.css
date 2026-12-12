@@ -175,12 +175,20 @@ h2 {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: white;
+  /* 横向滚动在窄屏下只滚动表格内部，行与操作列都被裁剪区裁住。 */
+  position: relative;
+  scrollbar-gutter: stable;
+  overscroll-behavior-x: contain;
+}
+.data-table {
+  table-layout: auto;
 }
 .data-table th,
 .data-table td {
   border: 0;
   border-bottom: 1px solid var(--border);
   padding: 11px 12px;
+  overflow-wrap: anywhere;
 }
 .data-table th {
   background: #e6ede7;
@@ -189,13 +197,60 @@ h2 {
 }
 .table-scroll td {
   min-width: 7em;
+  max-width: 22em;
+}
+.table-scroll th:first-child,
+.table-scroll td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+}
+.table-scroll thead th:first-child {
+  z-index: 2;
+  background: #e6ede7;
 }
 .row-actions {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 .row-actions .link {
   text-align: left;
   white-space: nowrap;
+}
+.row-extra {
+  min-width: 12em;
+  color: #344e40;
+  font-size: 12px;
+}
+.policy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 12px 14px;
+  margin: 0 0 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.policy-item span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.policy-item input,
+.policy-item select {
+  font: inherit;
+  min-height: 40px;
+  border: 1px solid #9eafa4;
+  border-radius: 6px;
+  padding: 8px;
+}
+.policy-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 :focus-visible {
   outline: 3px solid #ab6e29;

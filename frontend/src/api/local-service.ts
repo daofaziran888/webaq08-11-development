@@ -1,7 +1,8 @@
 import { MODULE_BY_KEY } from '@/data/modules'
-import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
+import { allRows, listRows, refreshFromStorage, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import { decorateSealCreate } from '@/domain/paper-seal'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -25,11 +26,14 @@ export function filterRows(rows: EntryRow[], filters: Record<string, string>): E
 }
 
 export function listEntries(key: string, filters: Record<string, string> = {}): PageResult {
+  // 每次列表都按 localStorage 里的最新内容取数，另一个窗口刚办完也能立刻看到。
+  refreshFromStorage()
   const matched = filterRows(listRows(key), filters)
   return { items: matched, total: matched.length, page: 1, size: matched.length }
 }
 
 export function createEntry(key: string, values: Record<string, string>): ActionResult {
+  refreshFromStorage()
   const meta = moduleMeta(key)
   const missing = domainFor(key).validate(values)
   if (missing.length) {
@@ -37,6 +41,7 @@ export function createEntry(key: string, values: Record<string, string>): Action
   }
   const rows = listRows(key)
   const id = Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1
+  if (key === 'seal') decorateSealCreate(values, id)
   const entry: EntryRow = {
     id,
     ...Object.fromEntries(meta.fields.map((field) => [field, values[field]?.trim() ?? ''])),
@@ -48,7 +53,13 @@ export function createEntry(key: string, values: Record<string, string>): Action
   return { ok: true, message: `${meta.entity}已登记` }
 }
 
-export function runAction(key: string, id: number, action: string): ActionResult {
+export type RunActionOptions = {
+  /** 当前操作人：印鉴使用的纸本用印据此校验逐笔办理权限。 */
+  actor?: string
+}
+
+export function runAction(key: string, id: number, action: string, options: RunActionOptions = {}): ActionResult {
+  refreshFromStorage()
   const meta = moduleMeta(key)
   const target = domainFor(key).actionTarget(action)
   if (!target) {
@@ -66,9 +77,17 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
+  const domain = domainFor(key)
+  const prepared = typeof domain.prepareAction === 'function'
+    ? domain.prepareAction(rows[index], action, options.actor)
+    : {}
+  if (prepared.error) {
+    return { ok: false, message: prepared.error }
+  }
   const lastStatus = meta.statuses[meta.statuses.length - 1]
   const updated: EntryRow = {
     ...rows[index],
+    ...(prepared.patch ?? {}),
     status: target,
     pending: target !== lastStatus && target !== '已确认',
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
@@ -76,7 +95,9 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const next = [...rows]
   next[index] = updated
   saveRows(key, next)
-  return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
+  const who = String(updated['实际用印人'] ?? options.actor ?? '').trim()
+  const suffix = key === 'seal' && who ? `，实际用印人：${who}` : ''
+  return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」${suffix}` }
 }
 
 export function resetModule(key: string): PageResult {
@@ -95,6 +116,7 @@ export function exportEntries(
   filters: Record<string, string> = {},
 ): { filename: string; content: string } {
   const meta = moduleMeta(key)
+  refreshFromStorage()
   const header = ['id', ...meta.fields, 'status']
   const lines = [header.map(csvCell).join(',')]
   for (const row of filterRows(listRows(key), filters)) {
